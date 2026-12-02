@@ -4,12 +4,19 @@
 # .github/nightly-expected-soak.txt (test:sim) and
 # .github/nightly-expected-manifests.txt (verify:manifests). This workflow
 # runs both commands daily and via manual dispatch, extracts their failure
-# lines, and diffs them against those expected files.
+# lines, and diffs them against those expected files. Each job also
+# asserts a pinned count header: `tools/soak.ts` prints
+# `TOTAL <n> CHECKS, <f> FAILED` and the soak job requires that n to equal
+# `# EXPECTED TOTAL:`; `tools/verify-manifest.ts` prints
+# `showcase schema ok, N featured codes checked` and the manifests job
+# requires N to equal `# EXPECTED FEATURED CODES:`. Either mismatch fails
+# the step even when the FAIL/MISMATCH sets match.
 #
 # - Green Nightly = baseline unchanged: tonight's failure lines match the
-#   expected file exactly.
+#   expected file exactly and the pinned counts match.
 # - Red Nightly = baseline changed: the compare step prints a diff for a
-#   new failure, a disappeared failure (a fix), or a changed figure.
+#   new failure, a disappeared failure (a fix), or a changed figure, or
+#   fails the pinned-count check.
 #
 # The raw run steps below intentionally ignore their command's exit code
 # (|| true): the compare step is each job's verdict. Both raw commands
@@ -69,6 +76,25 @@ jobs:
             echo "If this change is intentional, update .github/nightly-expected-soak.txt in the same PR and explain it there."
             exit 1
           fi
+          # Coverage guard: a shrinking suite (deleted check, empty loop)
+          # or a crash that skips the TOTAL line must go red even when the
+          # FAIL set matches. The soak stub prints
+          # "TOTAL <n> CHECKS, <f> FAILED"; n must equal the pinned count.
+          pinned_total=$(grep -E '^# EXPECTED TOTAL:' .github/nightly-expected-soak.txt | head -n 1 | sed -E 's/.*EXPECTED TOTAL:[[:space:]]*([0-9]+).*/\1/' || true)
+          if ! echo "$pinned_total" | grep -qE '^[0-9]+$'; then
+            echo "TOTAL check failed: missing '# EXPECTED TOTAL:' pin in .github/nightly-expected-soak.txt"
+            exit 1
+          fi
+          if ! grep -E '^TOTAL [0-9]+ CHECKS, [0-9]+ FAILED$' nightly-soak.log > /dev/null; then
+            echo "TOTAL check failed: missing TOTAL line in nightly-soak.log (expected TOTAL $pinned_total CHECKS, actual: <none>)"
+            exit 1
+          fi
+          actual_total=$(grep -E '^TOTAL ' nightly-soak.log | sed -E 's/^TOTAL ([0-9]+) CHECKS.*/\1/' || true)
+          if [ "$actual_total" != "$pinned_total" ]; then
+            echo "TOTAL check failed: expected $pinned_total, actual $actual_total"
+            exit 1
+          fi
+          echo "TOTAL check passed: $actual_total CHECKS (pinned $pinned_total)"
 
       - name: Upload soak log
         if: always()
@@ -109,6 +135,25 @@ jobs:
             echo "If this change is intentional, update .github/nightly-expected-manifests.txt in the same PR and explain it there."
             exit 1
           fi
+          # Coverage guard: a shrinking showcase must go red even when the
+          # MISMATCH set matches. verify-manifest.ts prints
+          # "showcase schema ok, N featured codes checked"; N must equal
+          # the pinned count.
+          pinned_codes=$(grep -E '^# EXPECTED FEATURED CODES:' .github/nightly-expected-manifests.txt | head -n 1 | sed -E 's/.*EXPECTED FEATURED CODES:[[:space:]]*([0-9]+).*/\1/' || true)
+          if ! echo "$pinned_codes" | grep -qE '^[0-9]+$'; then
+            echo "FEATURED CODES check failed: missing '# EXPECTED FEATURED CODES:' pin in .github/nightly-expected-manifests.txt"
+            exit 1
+          fi
+          if ! grep -E 'showcase schema ok, [0-9]+ featured codes checked' nightly-manifests.log > /dev/null; then
+            echo "FEATURED CODES check failed: missing showcase line in nightly-manifests.log (expected $pinned_codes featured codes, actual: <none>)"
+            exit 1
+          fi
+          actual_codes=$(grep -E 'showcase schema ok, [0-9]+ featured codes checked' nightly-manifests.log | sed -E 's/.*showcase schema ok, ([0-9]+) featured codes checked.*/\1/' || true)
+          if [ "$actual_codes" != "$pinned_codes" ]; then
+            echo "FEATURED CODES check failed: expected $pinned_codes, actual $actual_codes"
+            exit 1
+          fi
+          echo "FEATURED CODES check passed: $actual_codes featured codes (pinned $pinned_codes)"
 
       - name: Upload manifests log
         if: always()

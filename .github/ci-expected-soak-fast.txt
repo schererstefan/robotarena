@@ -1,4 +1,5 @@
 # Expected PR-CI failures: `npm run test:sim:fast` (tools/soak.ts subset).
+# EXPECTED TOTAL: 35
 #
 # What this is: the exact failure lines the fast pinned-sim subset
 # currently produces on main, extracted with `grep -E '^  FAIL '` and
@@ -9,7 +10,10 @@
 # featured-codes re-sims, stays Nightly-only (see
 # .github/nightly-expected-soak.txt). The `N CHECK(S) FAILED` summary
 # line is deliberately not included: the per-check lines already encode
-# the count, and its format differs. These lines contain no durations,
+# the count, and its format differs. The new `TOTAL <n> CHECKS, <f> FAILED`
+# line IS pinned via the `# EXPECTED TOTAL:` header above (fast-subset
+# total only, not the full-soak total) and is asserted by the comparator.
+# These lines contain no durations,
 # absolute paths, or memory figures, so no further stripping is needed;
 # stable figures (win counts) are kept verbatim so a changed figure is
 # a visible diff. Lines are kept verbatim, including the two leading

@@ -75,8 +75,10 @@ jobs:
       # Manifest verifier (baseline-diff): re-sims showcase/leaderboard
       # replay codes, green iff the `  MISMATCH ` line set is unchanged
       # vs .github/nightly-expected-manifests.txt (11 baselined
-      # re-simmed-loss vs claimed-win mismatches on main). The raw
-      # verify exit code is ignored (|| true); the diff is the verdict.
+      # re-simmed-loss vs claimed-win mismatches on main) and the
+      # featured-codes count matches its pin. The raw verify exit code
+      # is ignored (|| true); the diff plus pinned-count checks are the
+      # verdict.
       - name: Verify manifests (baseline-diff)
         run: |
           set -o pipefail; npm run verify:manifests 2>&1 | tee ci-manifests.log || true
@@ -90,6 +92,25 @@ jobs:
             echo "If this change is intentional, update .github/nightly-expected-manifests.txt in the same PR and explain it there."
             exit 1
           fi
+          # Coverage guard: a shrinking showcase must go red even when the
+          # MISMATCH set matches. verify-manifest.ts prints
+          # "showcase schema ok, N featured codes checked"; N must equal
+          # the pinned count.
+          pinned_codes=$(grep -E '^# EXPECTED FEATURED CODES:' .github/nightly-expected-manifests.txt | head -n 1 | sed -E 's/.*EXPECTED FEATURED CODES:[[:space:]]*([0-9]+).*/\1/' || true)
+          if ! echo "$pinned_codes" | grep -qE '^[0-9]+$'; then
+            echo "FEATURED CODES check failed: missing '# EXPECTED FEATURED CODES:' pin in .github/nightly-expected-manifests.txt"
+            exit 1
+          fi
+          if ! grep -E 'showcase schema ok, [0-9]+ featured codes checked' ci-manifests.log > /dev/null; then
+            echo "FEATURED CODES check failed: missing showcase line in ci-manifests.log (expected $pinned_codes featured codes, actual: <none>)"
+            exit 1
+          fi
+          actual_codes=$(grep -E 'showcase schema ok, [0-9]+ featured codes checked' ci-manifests.log | sed -E 's/.*showcase schema ok, ([0-9]+) featured codes checked.*/\1/' || true)
+          if [ "$actual_codes" != "$pinned_codes" ]; then
+            echo "FEATURED CODES check failed: expected $pinned_codes, actual $actual_codes"
+            exit 1
+          fi
+          echo "FEATURED CODES check passed: $actual_codes featured codes (pinned $pinned_codes)"
 
       # PR-gated full soak: `npm run test:sim` (tools/soak.ts, full soak)
       # runs pairwise bot-vs-bot matches across every bot x seed x arena

@@ -1,9 +1,13 @@
 # Expected Nightly failures: `npm run verify:manifests` (tools/verify-manifest.ts).
+# EXPECTED FEATURED CODES: 32
 #
 # What this is: the exact failure lines verify:manifests currently
 # produces on main, extracted with `grep -E '^  MISMATCH '` and sorted
 # (LC_ALL=C). The `verify-manifests: FAILURES` summary line is
-# deliberately not included: the per-code lines already encode the count.
+# deliberately not included: the per-code lines already encode the
+# mismatch count. The `showcase schema ok, N featured codes checked`
+# coverage line IS pinned via the `# EXPECTED FEATURED CODES:` header
+# above and is asserted by the comparator.
 # Inspected 2026-10-20 on origin/main: these lines contain only the
 # relative manifest path, bot id, replay label, and re-simmed/claimed
 # outcomes - no durations, absolute paths, or memory figures - so no
