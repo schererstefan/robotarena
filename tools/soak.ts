@@ -44,6 +44,7 @@ import { ROBOT_API_VERSION, type Intent, type RobotController, type SenseEvent, 
 import { initialRound, nextRound, roundName, tiebreakWinner } from '../src/game/tournament';
 
 let failures = 0;
+let passes = 0;
 
 // Section filter for the fast PR-CI subset (npm run test:sim:fast).
 // SOAK_SECTIONS is a comma-separated list of section-header names (e.g.
@@ -74,6 +75,7 @@ function shouldRun(name: string): boolean {
 
 function check(name: string, condition: boolean, detail = ''): void {
     if (condition) {
+        passes += 1;
         console.log(`  ok   ${name}`);
     } else {
         failures += 1;
@@ -4580,4 +4582,5 @@ if (_soakSections !== null) {
 }
 
 console.log(failures === 0 ? 'ALL CHECKS PASSED' : `${failures} CHECK(S) FAILED`);
+console.log(`TOTAL ${passes + failures} CHECKS, ${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);

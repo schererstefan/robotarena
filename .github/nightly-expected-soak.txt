@@ -1,9 +1,12 @@
 # Expected Nightly failures: `npm run test:sim` (tools/soak.ts).
+# EXPECTED TOTAL: 626
 #
 # What this is: the exact failure lines test:sim currently produces on
 # main, extracted with `grep -E '^  FAIL '` and sorted (LC_ALL=C).
 # The `4 CHECK(S) FAILED` summary line is deliberately not included:
 # the per-check lines already encode the count, and its format differs.
+# The new `TOTAL <n> CHECKS, <f> FAILED` line IS pinned via the
+# `# EXPECTED TOTAL:` header above and is asserted by the comparator.
 # Inspected 2026-10-20 on origin/main: these lines contain no durations,
 # absolute paths, or memory figures, so no further stripping is needed;
 # stable figures (win counts, code counts) are kept verbatim so a changed

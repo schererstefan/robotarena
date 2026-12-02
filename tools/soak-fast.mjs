@@ -114,6 +114,19 @@ if (run.status !== 0 && run.status !== 1) {
     process.exit(1);
 }
 
+// Crash detection: the soak bundle exits 1 on baselined failures, but
+// Node also exits 1 on an uncaught exception (or other crash). The tell
+// is a missing TOTAL line: a clean run always prints it (see soak.ts),
+// so exit 1 without one means the child died before finishing.
+const totalLineMatch = output.match(/^TOTAL (\d+) CHECKS, \d+ FAILED$/m);
+if (run.status === 1 && !totalLineMatch) {
+    console.error(`${LABEL}: soak exited 1 without a TOTAL line (possible crash); output tail follows`);
+    const lines = output.split('\n').slice(-20);
+    for (const line of lines) console.log(line);
+    console.log(`${LABEL} wall time: ${elapsed}s`);
+    process.exit(1);
+}
+
 const failLines = (text) =>
     text
         .split('\n')
@@ -133,6 +146,25 @@ try {
 const expected = failLines(expectedText).sort(byteOrder);
 
 if (actual.length === expected.length && actual.every((line, i) => line === expected[i])) {
+    const pinMatch = expectedText.match(/^#\s*EXPECTED TOTAL:\s*(\d+)\s*$/m);
+    if (!pinMatch) {
+        console.error(`${LABEL}: missing '# EXPECTED TOTAL: <n>' pin in ${EXPECTED_DISPLAY}; cannot verify coverage`);
+        console.log(`${LABEL} wall time: ${elapsed}s`);
+        process.exit(1);
+    }
+    const pinnedTotal = Number.parseInt(pinMatch[1], 10);
+    const totalMatchNow = totalLineMatch ?? output.match(/^TOTAL (\d+) CHECKS, \d+ FAILED$/m);
+    if (!totalMatchNow) {
+        console.error(`${LABEL}: missing TOTAL line in soak output (expected TOTAL ${pinnedTotal} CHECKS, actual: <none>)`);
+        console.log(`${LABEL} wall time: ${elapsed}s`);
+        process.exit(1);
+    }
+    const actualTotal = Number.parseInt(totalMatchNow[1], 10);
+    if (actualTotal !== pinnedTotal) {
+        console.error(`${LABEL}: TOTAL mismatch (expected ${pinnedTotal}, actual ${actualTotal}); suite shrank or grew unexpectedly`);
+        console.log(`${LABEL} wall time: ${elapsed}s`);
+        process.exit(1);
+    }
     console.log(`baseline unchanged: ${LABEL} failures match ${EXPECTED_DISPLAY}`);
     console.log(`${LABEL} wall time: ${elapsed}s`);
     process.exit(0);
