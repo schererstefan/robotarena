@@ -12,6 +12,8 @@ dist
 dist-ssr
 *.local
 .vercel
+.env*
+!.env.example
 
 # Eval harness outputs (checked-in goldens live in tools/eval/golden.json)
 /eval/

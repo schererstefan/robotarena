@@ -24,11 +24,14 @@
   "devDependencies": {
     "@types/node": "^22.20.7",
     "esbuild": "^0.25.2",
+    "terser": "^5.51.4",
     "typescript": "~5.7.2",
     "vite": "^6.3.1"
   },
   "dependencies": {
-    "phaser": "4.2.1",
-    "terser": "^5.51.4"
+    "phaser": "4.2.1"
+  },
+  "engines": {
+    "node": "22"
   }
 }

@@ -23,42 +23,52 @@
    npm ci
    npm audit --audit-level=high
    npx tsc --noEmit
+   npx tsc -p tsconfig.tools.json --noEmit
    npm run build
    npm run test:bt
    npm run test:import
    npm run test:sim:fast
    npm run art:qa
-   # Full soak baseline-diff (PR gate, `.github/workflows/ci.yml:63`):
+   # Full soak baseline-diff (PR gate, CI step "Test (sim full soak baseline-diff)"):
    # same helper as `npm run test:sim:fast`, but with empty
    # SOAK_SECTIONS it runs the full soak (see header in
-   # `tools/soak-fast.mjs:17-22`):
+   # `tools/soak-fast.mjs`):
    npx esbuild tools/soak.ts --bundle --platform=node --format=esm --outfile=/tmp/robotarena-soak.mjs --log-level=warning
    SOAK_SECTIONS='' SOAK_EXPECTED_FILE=.github/nightly-expected-soak.txt node tools/soak-fast.mjs
-   # Verify manifests baseline-diff (PR gate, `.github/workflows/ci.yml:77`):
+   # Verify manifests baseline-diff (PR gate, CI step "Verify manifests (baseline-diff)"):
    npm run verify:manifests 2>&1 | tee ci-manifests.log || true
    grep -E '^  MISMATCH ' ci-manifests.log | LC_ALL=C sort > ci-manifests-actual.txt || true
    grep -E '^  MISMATCH ' .github/nightly-expected-manifests.txt | LC_ALL=C sort > ci-manifests-expected.txt || true
    diff -u ci-manifests-expected.txt ci-manifests-actual.txt
+   # Featured-codes pin check (same as CI step "Verify manifests (baseline-diff)"):
+   pinned_codes=$(grep -E '^# EXPECTED FEATURED CODES:' .github/nightly-expected-manifests.txt | head -n 1 | sed -E 's/.*EXPECTED FEATURED CODES:[[:space:]]*([0-9]+).*/\1/' || true)
+   actual_codes=$(grep -E 'showcase schema ok, [0-9]+ featured codes checked' ci-manifests.log | sed -E 's/.*showcase schema ok, ([0-9]+) featured codes checked.*/\1/' || true)
+   if [ "$actual_codes" != "$pinned_codes" ]; then
+     echo "FEATURED CODES check failed: expected $pinned_codes, actual $actual_codes"
+     exit 1
+   fi
+   echo "FEATURED CODES check passed: $actual_codes featured codes (pinned $pinned_codes)"
    ```
    `npm run test:sim` IS a PR gate via baseline-diff (since PR #23):
-   `.github/workflows/ci.yml:11-13` runs on every `pull_request` and the
-   "Test (sim full soak baseline-diff)" step at `ci.yml:63` (implemented at
-   `ci.yml:65-66`) is green only if the soak's sorted `  FAIL ` lines are
-   unchanged vs `.github/nightly-expected-soak.txt` (`ci.yml:57-66`). Only
-   the 4 baselined failures are tolerated; any new, fixed, or changed
+   `.github/workflows/ci.yml` runs on every `pull_request` and the
+   "Test (sim full soak baseline-diff)" step is green only if the soak's
+   sorted `  FAIL ` lines are unchanged vs `.github/nightly-expected-soak.txt`.
+   Only the 4 baselined failures are tolerated; any new, fixed, or changed
    `  FAIL ` line blocks the PR. In particular, if you FIX one of the 4
    baselined failures you will FAIL the gate unless you update
    `.github/nightly-expected-soak.txt` in the same PR and explain it (that
-   instruction is printed by `tools/soak-fast.mjs:166` and the CI gates).
+   instruction is printed by `tools/soak-fast.mjs` and the CI gates).
    Its fast subset `npm run test:sim:fast` is likewise a PR gate
    (baseline-diff vs `.github/ci-expected-soak-fast.txt`).
    `npm run verify:manifests` is likewise a baseline-diff PR gate
-   (`ci.yml:77`), not a plain pass/fail command: raw `npm run
-   verify:manifests` exits 1 on a clean main checkout because main carries
-   11 baselined mismatches (`tools/verify-manifest.ts:74-80` returns 1 on
-   any mismatch; `.github/nightly-expected-manifests.txt` has 11
-   `  MISMATCH ` lines). Use the baseline-diff comparison above (same as
-   `ci.yml:79-82`): the `  MISMATCH ` sets must be unchanged.
+   (CI step "Verify manifests (baseline-diff)"), not a plain pass/fail
+   command: raw `npm run verify:manifests` exits 1 on a clean main
+   checkout because main carries 11 baselined mismatches
+   (`tools/verify-manifest.ts` returns 1 on any mismatch;
+   `.github/nightly-expected-manifests.txt` has 11 `  MISMATCH ` lines).
+   Use the baseline-diff comparison above (same as CI step
+   "Verify manifests (baseline-diff)"): the `  MISMATCH ` sets must be
+   unchanged and the featured-codes pin must match.
 6. Open a pull request. Include: robot name, what strategy it plays, and which
    built-in robot(s) you tested it against. A maintainer reviews the code, runs the
    soak, and merges — your robot ships in the next deploy.
