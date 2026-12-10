@@ -41,6 +41,9 @@ on:
     - cron: "0 9 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   soak:
     name: Sim soak (test:sim)
