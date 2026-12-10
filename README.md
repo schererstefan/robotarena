@@ -12,7 +12,7 @@ deterministic fixed-tick simulation entirely in the browser.
 ## Play
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
@@ -61,17 +61,17 @@ and is not part of main.
 | -------------------------- | ------------ |
 | `npm run dev`              | Start the dev server (port 8080) |
 | `npm run build`            | Production build into `dist/` |
-| `npm run test:sim`         | Headless sim checks: determinism, intent clamping, error isolation, bot-vs-bot soak across 1v1/2v2/3v3 (`tools/soak.ts`) |
+| `npm run test:sim`         | Headless sim checks: determinism, intent clamping, error isolation, bot-vs-bot soak across 1v1/2v2/3v3 (`tools/soak.ts`; exits 1 on clean main due to 4 baselined failures — see CONTRIBUTING) |
 | `npm run test:sim:fast`    | Fast pinned subset of the soak (determinism, brain, pinned-codes; PR gate) |
 | `npm run eval:build`       | Bundle the eval harness (`tools/eval.ts`) |
 | `npm run eval:smoke`       | Eval harness, smoke mode |
 | `npm run eval:rr`          | Eval harness, round-robin mode |
 | `npm run eval:ladder`      | Eval harness, ladder mode |
 | `npm run eval:full`        | Eval harness, full mode |
-| `npm run tune:build`       | Bundle the hillclimb tuner (`tools/hillclimb/tune.ts`) |
-| `npm run tune`             | Run the hillclimb tuner |
-| `npm run emit:showcase`    | Emit the public showcase gallery manifest from the frozen champion records (`tools/eval/showcase.ts`) |
-| `npm run verify:manifests` | Re-sim every replay code carried by the public manifests and verify claimed outcomes (`tools/verify-manifest.ts`) |
+| `npm run tune:build`       | Bundle the hillclimb tuner (`tools/hillclimb/tune.ts`; maintainer-only) |
+| `npm run tune`             | Run the hillclimb tuner (maintainer-only) |
+| `npm run emit:showcase`    | Emit the public showcase gallery manifest from the frozen champion records (`tools/eval/showcase.ts`; maintainer-only) |
+| `npm run verify:manifests` | Re-sim every replay code carried by the public manifests and verify claimed outcomes (`tools/verify-manifest.ts`; exits 1 on clean main due to 11 baselined mismatches — see CONTRIBUTING) |
 | `npm run art:qa`           | Static checks over the procedural pixel art: palette membership, banned hexes, rectangular maps, per-sprite color budgets (`tools/art-qa.mjs`) |
 | `npm run test:bt`          | Behavior-tree substrate tests: interpreter robustness, genome round-trips, champion pinning, determinism (`tools/test-bt.ts`) |
 | `npm run test:import`      | Importer tests: in-game robot import, safety pre-scan, and error paths (`tools/test-import.ts`) |
