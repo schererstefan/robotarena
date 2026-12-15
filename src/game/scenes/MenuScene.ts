@@ -328,6 +328,19 @@ export class MenuScene extends Scene {
             const shotSeed = params.get('bgshot');
             if (shotSeed !== null) {
                 markTutorialSeen();
+                // Capture determinism must not depend on the player's stored
+                // setup; reset is in-memory only, stored setup untouched.
+                this.teamSize = 1;
+                this.lineupIds = ['hunter', 'orbiter'];
+                this.loadouts = [
+                    { ...getRobot('hunter')!.loadout },
+                    { ...getRobot('orbiter')!.loadout },
+                ];
+                this.skins = ['hunter', 'orbiter'].map((id, i) =>
+                    defaultSkin((getRobot(id)?.meta.name ?? id).toUpperCase(), i, (i < this.teamSize ? 0 : 1) as 0 | 1),
+                );
+                this.arena = 'open';
+                this.mods = {};
                 const shotArena = params.get('arena');
                 if (shotArena !== null && (ARENA_IDS as readonly string[]).includes(shotArena)) {
                     this.arena = shotArena as ArenaId;
