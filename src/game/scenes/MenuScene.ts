@@ -21,6 +21,7 @@ import {
     loadHistory,
     winRates,
 } from '../history';
+import { loadBattleSetup, saveBattleSetup } from '../setupStore';
 import { COLORS, FONT_STACKS, FONTS } from '../theme';
 import { isColorblind, isReducedMotion, setColorblind, setReducedMotion, teamColor } from '../accessibility';
 import { displayRobotId, getImported, importRobotFromFile, importRobotFromUrl, resolveLineupEntry } from '../importRobot';
@@ -231,12 +232,20 @@ export class MenuScene extends Scene {
 
     create(): void {
         ensureArtTextures(this);
-        this.teamSize = 1;
-        this.lineupIds = [...this.lineupIds.slice(0, 2)];
-        this.loadouts = [...this.loadouts.slice(0, 2)];
-        this.skins = [...this.skins.slice(0, 2)];
-        this.arena = 'open';
-        this.mods = {};
+        // Restore the persisted battle setup; first visit keeps the field
+        // defaults (hunter vs orbiter 1v1, open, no mods). create() runs on
+        // every return to the menu, but every mutation below saves, so
+        // restoring here is consistent and never clobbers in-session edits.
+        // No save during create(): the ?bgshot= overrides below must not persist.
+        const storedSetup = loadBattleSetup();
+        if (storedSetup) {
+            this.teamSize = storedSetup.teamSize;
+            this.lineupIds = [...storedSetup.lineupIds];
+            this.loadouts = [...storedSetup.loadouts];
+            this.skins = [...storedSetup.skins];
+            this.arena = storedSetup.arena;
+            this.mods = { ...storedSetup.modifiers };
+        }
         this.editorSlot = -1;
         this.modeButtons = [];
         this.navBase = [];
@@ -319,6 +328,19 @@ export class MenuScene extends Scene {
             const shotSeed = params.get('bgshot');
             if (shotSeed !== null) {
                 markTutorialSeen();
+                // Capture determinism must not depend on the player's stored
+                // setup; reset is in-memory only, stored setup untouched.
+                this.teamSize = 1;
+                this.lineupIds = ['hunter', 'orbiter'];
+                this.loadouts = [
+                    { ...getRobot('hunter')!.loadout },
+                    { ...getRobot('orbiter')!.loadout },
+                ];
+                this.skins = ['hunter', 'orbiter'].map((id, i) =>
+                    defaultSkin((getRobot(id)?.meta.name ?? id).toUpperCase(), i, (i < this.teamSize ? 0 : 1) as 0 | 1),
+                );
+                this.arena = 'open';
+                this.mods = {};
                 const shotArena = params.get('arena');
                 if (shotArena !== null && (ARENA_IDS as readonly string[]).includes(shotArena)) {
                     this.arena = shotArena as ArenaId;
@@ -804,6 +826,18 @@ export class MenuScene extends Scene {
         } satisfies BattleRequest);
     }
 
+    /** Persist the current battle setup so it survives menu re-entries. */
+    private persistSetup(): void {
+        saveBattleSetup({
+            teamSize: this.teamSize,
+            lineupIds: [...this.lineupIds],
+            loadouts: this.loadouts.map((l) => ({ ...l })),
+            skins: this.skins.map((s) => ({ ...s })),
+            arena: this.arena,
+            modifiers: { ...this.mods },
+        });
+    }
+
     private setMode(size: number): void {
         this.teamSize = size;
         const defaults = ['hunter', 'orbiter', 'rusher', 'turret', 'wanderer', 'hunter'];
@@ -820,6 +854,7 @@ export class MenuScene extends Scene {
         this.lineupIds = nextIds;
         this.skins = nextSkins;
         this.loadouts = nextLoadouts;
+        this.persistSetup();
         this.refreshModeLabels();
         this.rebuildSlots();
         this.showDescription(0);
@@ -833,6 +868,7 @@ export class MenuScene extends Scene {
 
     private setArena(id: ArenaId): void {
         this.arena = id;
+        this.persistSetup();
         this.refreshArenaLabels();
     }
 
@@ -859,6 +895,7 @@ export class MenuScene extends Scene {
 
     private randomizeSkins(): void {
         this.skins = this.skins.map((skin, i) => randomSkin(skin.callsign, (i < this.teamSize ? 0 : 1) as 0 | 1));
+        this.persistSetup();
         this.rebuildSlots();
     }
 
@@ -969,6 +1006,7 @@ export class MenuScene extends Scene {
                 break;
             }
         }
+        this.persistSetup();
         this.rebuildSlots();
     }
 
@@ -977,6 +1015,7 @@ export class MenuScene extends Scene {
         const idx = ROBOTS.findIndex((r) => r.meta.id === current);
         const next = ROBOTS[(idx + 1) % ROBOTS.length]!;
         this.lineupIds[i] = next.meta.id;
+        this.persistSetup();
         this.rebuildSlots();
         this.showDescription(i);
     }
@@ -986,6 +1025,7 @@ export class MenuScene extends Scene {
         const idx = PAINTS.findIndex((p) => p.hex === skin.paint);
         const next = PAINTS[(idx + 1) % PAINTS.length]!;
         this.skins[i] = { ...skin, paint: next.hex, paintCss: next.css };
+        this.persistSetup();
         this.rebuildSlots();
     }
 
@@ -994,6 +1034,7 @@ export class MenuScene extends Scene {
         const idx = FINISHES.indexOf(skin.finish);
         const next = FINISHES[(idx + 1) % FINISHES.length] as SlotSkin['finish'];
         this.skins[i] = { ...skin, finish: next };
+        this.persistSetup();
         this.rebuildSlots();
     }
 
@@ -1068,6 +1109,7 @@ export class MenuScene extends Scene {
         clear.setInteractive({ useHandCursor: true });
         clear.on('pointerdown', () => {
             this.loadouts[slot] = {};
+            this.persistSetup();
             this.refreshEditorRows();
         });
         targets.push({
@@ -1077,6 +1119,7 @@ export class MenuScene extends Scene {
             h: 40,
             activate: () => {
                 this.loadouts[slot] = {};
+                this.persistSetup();
                 this.refreshEditorRows();
             },
         });
@@ -1119,6 +1162,7 @@ export class MenuScene extends Scene {
             else loadout[id] = rank - 1;
         }
         this.loadouts[this.editorSlot] = loadout;
+        this.persistSetup();
         this.refreshEditorRows();
     }
 
@@ -1135,6 +1179,7 @@ export class MenuScene extends Scene {
             }
         }
         this.loadouts[this.editorSlot] = loadout;
+        this.persistSetup();
         this.refreshEditorRows();
     }
 
@@ -1443,6 +1488,10 @@ export class MenuScene extends Scene {
                 }
                 this.lineupIds[slot] = result.id;
                 this.loadouts[slot] = { ...result.robot.loadout };
+                // Save so the other slots/arena/mods persist; the imported id
+                // itself is session-only and falls back to the default robot
+                // on the next restore (by design — see setupStore).
+                this.persistSetup();
                 this.rebuildSlots();
                 this.showDescription(slot);
                 status.style.color = '#7de08a';
@@ -1790,6 +1839,7 @@ export class MenuScene extends Scene {
             if (on) delete next[key];
             else next[key] = true;
             this.mods = next;
+            this.persistSetup();
             this.refreshModsLabel();
             this.refreshModsRows();
         };
