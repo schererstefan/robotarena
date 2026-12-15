@@ -29,6 +29,7 @@
    npm run test:import
    npm run test:sim:fast
    npm run art:qa
+   npm run check:registry
    # Full soak baseline-diff (PR gate, CI step "Test (sim full soak baseline-diff)"):
    # same helper as `npm run test:sim:fast`, but with empty
    # SOAK_SECTIONS it runs the full soak (see header in
