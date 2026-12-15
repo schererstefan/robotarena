@@ -73,6 +73,7 @@ and is not part of main.
 | `npm run emit:showcase`    | Emit the public showcase gallery manifest from the frozen champion records (`tools/eval/showcase.ts`; maintainer-only) |
 | `npm run verify:manifests` | Re-sim every replay code carried by the public manifests and verify claimed outcomes (`tools/verify-manifest.ts`; exits 1 on clean main due to 11 baselined mismatches — see CONTRIBUTING) |
 | `npm run art:qa`           | Static checks over the procedural pixel art: palette membership, banned hexes, rectangular maps, per-sprite color budgets (`tools/art-qa.mjs`) |
+| `npm run check:registry`   | Parity guard: `ROBOTS` (`registry.ts`) and `ROBOT_SOURCES` (`sources.ts`) list the same robot ids wired to the same module files (`tools/check-registry-sources.mjs`) |
 | `npm run test:bt`          | Behavior-tree substrate tests: interpreter robustness, genome round-trips, champion pinning, determinism (`tools/test-bt.ts`) |
 | `npm run test:import`      | Importer tests: in-game robot import, safety pre-scan, and error paths (`tools/test-import.ts`) |
 | `npx tsc --noEmit`         | Typecheck (CI gate; `vite build` never typechecks) |

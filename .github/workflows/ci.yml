@@ -75,6 +75,13 @@ jobs:
       - name: Art QA
         run: npm run art:qa
 
+      # Parity guard (~0.1s, plain node): ROBOTS (registry.ts) and
+      # ROBOT_SOURCES (sources.ts) must list the same robot ids wired to
+      # the same module files. Static parse because sources.ts uses Vite
+      # '?raw' imports and cannot be imported under plain node.
+      - name: Check registry/sources parity
+        run: npm run check:registry
+
       # Manifest verifier (baseline-diff): re-sims showcase/leaderboard
       # replay codes, green iff the `  MISMATCH ` line set is unchanged
       # vs .github/nightly-expected-manifests.txt (11 baselined
