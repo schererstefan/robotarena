@@ -55,6 +55,9 @@ jobs:
       - name: Test (import)
         run: npm run test:import
 
+      - name: Test (workshop store)
+        run: npm run test:workshop
+
       # Fast pinned-sim subset (determinism, brain, pinned-codes):
       # baseline-diff verdict vs .github/ci-expected-soak-fast.txt.
       - name: Test (sim fast pins)
