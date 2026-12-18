@@ -20,7 +20,8 @@
     "art:qa": "node tools/art-qa.mjs",
     "check:registry": "node tools/check-registry-sources.mjs",
     "test:bt": "esbuild tools/test-bt.ts --bundle --platform=node --format=esm --outfile=/tmp/robotarena-test-bt.mjs --log-level=warning && node /tmp/robotarena-test-bt.mjs",
-    "test:import": "esbuild tools/test-import.ts --bundle --platform=node --format=esm --outfile=/tmp/robotarena-test-import.mjs --log-level=warning && node /tmp/robotarena-test-import.mjs"
+    "test:import": "esbuild tools/test-import.ts --bundle --platform=node --format=esm --outfile=/tmp/robotarena-test-import.mjs --log-level=warning && node /tmp/robotarena-test-import.mjs",
+    "test:workshop": "esbuild tools/test-workshop-store.ts --bundle --platform=node --format=esm --outfile=/tmp/robotarena-test-workshop.mjs --log-level=warning && node /tmp/robotarena-test-workshop.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

@@ -698,6 +698,9 @@ export const WORKSHOP = {
     resetDone: 'template restored',
     passTag: '[PASS] ',
     failTag: '[FAIL] ',
+    draftRestored: 'draft restored',
+    draftSaved: 'draft saved',
+    draftNotSaved: 'draft not saved',
 } as const;
 
 export function workshopSummary(filename: string, passed: number, total: number): string {

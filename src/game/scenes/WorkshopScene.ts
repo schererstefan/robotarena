@@ -15,6 +15,7 @@ import {
 import { COLORS, FONT_STACKS, FONTS } from '../theme';
 import { copyText, downloadText } from '../ui';
 import { checkRobotSource, suggestFilename, WORKSHOP_TEMPLATE, workshopPassed } from '../workshop';
+import { clearWorkshopDraft, loadWorkshopDraft, saveWorkshopDraft } from '../workshopStore';
 
 export class WorkshopScene extends Scene {
     private overlay: HTMLDivElement | null = null;
@@ -22,12 +23,17 @@ export class WorkshopScene extends Scene {
     private checksBox: HTMLDivElement | null = null;
     private summary: HTMLDivElement | null = null;
     private status: HTMLDivElement | null = null;
+    private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor() {
         super('Workshop');
     }
 
     create(): void {
+        if (this.saveTimer !== null) {
+            clearTimeout(this.saveTimer);
+            this.saveTimer = null;
+        }
         this.overlay = null;
         this.area = null;
         this.checksBox = null;
@@ -71,8 +77,9 @@ export class WorkshopScene extends Scene {
         sub.textContent = WORKSHOP.panelSub;
         panel.appendChild(sub);
 
+        const restoredDraft = loadWorkshopDraft();
         const area = document.createElement('textarea');
-        area.value = WORKSHOP_TEMPLATE;
+        area.value = restoredDraft ?? WORKSHOP_TEMPLATE;
         area.spellcheck = false;
         area.style.cssText =
             'width:100%;box-sizing:border-box;height:300px;background:#0b0e12;border:1px solid #2b3542;' +
@@ -80,7 +87,10 @@ export class WorkshopScene extends Scene {
             'white-space:pre;tab-size:4;resize:vertical;';
         // Keep keystrokes (including ESC) inside the editor.
         area.addEventListener('keydown', (event) => event.stopPropagation());
-        area.addEventListener('input', () => this.refresh());
+        area.addEventListener('input', () => {
+            this.refresh();
+            this.scheduleSave();
+        });
         panel.appendChild(area);
         this.area = area;
 
@@ -98,6 +108,9 @@ export class WorkshopScene extends Scene {
         status.style.cssText = 'color:#9aa7b4;font-size:18px;min-height:24px;margin-bottom:8px;';
         panel.appendChild(status);
         this.status = status;
+        if (restoredDraft !== null) {
+            this.setStatus(WORKSHOP.draftRestored);
+        }
 
         const row = document.createElement('div');
         row.style.cssText = 'display:flex;gap:8px;';
@@ -112,6 +125,11 @@ export class WorkshopScene extends Scene {
             void copyText(source).then((ok) => this.setStatus(ok ? WORKSHOP.copied : WORKSHOP.copyFailed));
         });
         this.domButton(row, WORKSHOP.reset, false, () => {
+            if (this.saveTimer !== null) {
+                clearTimeout(this.saveTimer);
+                this.saveTimer = null;
+            }
+            clearWorkshopDraft();
             if (this.area) this.area.value = WORKSHOP_TEMPLATE;
             this.setStatus(WORKSHOP.resetDone);
             this.refresh();
@@ -140,6 +158,30 @@ export class WorkshopScene extends Scene {
 
     private setStatus(text: string): void {
         if (this.status) this.status.textContent = text;
+    }
+
+    private scheduleSave(): void {
+        if (this.saveTimer !== null) {
+            clearTimeout(this.saveTimer);
+        }
+        this.saveTimer = setTimeout(() => {
+            this.saveTimer = null;
+            this.doSave();
+        }, 400);
+    }
+
+    private doSave(): void {
+        const source = this.area?.value;
+        if (source === undefined) return;
+        const ok = saveWorkshopDraft(source);
+        this.setStatus(ok ? WORKSHOP.draftSaved : WORKSHOP.draftNotSaved);
+    }
+
+    private flushPendingSave(): void {
+        if (this.saveTimer === null) return;
+        clearTimeout(this.saveTimer);
+        this.saveTimer = null;
+        this.doSave();
     }
 
     private refresh(): void {
@@ -173,6 +215,11 @@ export class WorkshopScene extends Scene {
     }
 
     private closeOverlay(): void {
+        this.flushPendingSave();
+        if (this.saveTimer !== null) {
+            clearTimeout(this.saveTimer);
+            this.saveTimer = null;
+        }
         this.overlay?.remove();
         this.overlay = null;
         this.area = null;
