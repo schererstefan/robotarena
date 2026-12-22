@@ -25,11 +25,11 @@
     "test:workshop": "esbuild tools/test-workshop-store.ts --bundle --platform=node --format=esm --outfile=/tmp/robotarena-test-workshop.mjs --log-level=warning && node /tmp/robotarena-test-workshop.mjs"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
-    "esbuild": "^0.25.2",
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
     "terser": "^5.51.4",
-    "typescript": "~5.7.2",
-    "vite": "^6.3.1"
+    "typescript": "~7.1.2",
+    "vite": "^8.4.4"
   },
   "dependencies": {
     "phaser": "4.2.1"
