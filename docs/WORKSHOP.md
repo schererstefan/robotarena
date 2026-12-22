@@ -23,8 +23,20 @@ produces a downloadable `.ts` file.
    - Mentions inside comments and string literals don't count — only real code
      is scanned.
 3. **Download** — one click downloads your draft as `<meta-id>.ts` (or
-   `my-robot.ts` when the id isn't usable yet). Copy-to-clipboard and template
-   reset are one click too.
+   `my-robot.ts` when the id isn't usable yet). Copy-to-clipboard is one
+   click too. Template reset is two-step: the first click arms
+   `CONFIRM RESET?`, the second discards the draft — and `UNDO` then brings
+   the discarded draft back for the rest of that workshop visit.
+
+## Draft persistence
+
+Your draft autosaves to this browser's `localStorage` as you type (debounced,
+and flushed when the tab is hidden or closed), and it is restored when you
+return to the workshop. The cap is 256 KB. If a save fails — draft too
+large, or browser storage unavailable/full — the status line says which and
+the older saved draft is left untouched; download or copy is the durable
+path for keeping your work. Autosave is per browser, and with the workshop
+open in two tabs the last write wins.
 
 ## What it doesn't do
 
