@@ -13,6 +13,7 @@ import {
     loadWorkshopDraft,
     sanitizeWorkshopDraft,
     saveWorkshopDraft,
+    saveWorkshopDraftDetailed,
     type WorkshopStorage,
 } from '../src/game/workshopStore';
 
@@ -268,6 +269,52 @@ function main(): void {
             defaultClearThrew = true;
         }
         check('default storage clear does not throw', !defaultClearThrew);
+    }
+
+    // ---- detailed save result (specific failure reasons) -----------------
+    console.log('[detailed save]');
+    {
+        const store = new MemoryStorage();
+        const okResult = saveWorkshopDraftDetailed('keeper', store);
+        check('detailed success is ok', okResult.ok === true);
+        check('detailed success round-trips', loadWorkshopDraft(store) === 'keeper');
+
+        const oversizeResult = saveWorkshopDraftDetailed('x'.repeat(MAX + 1), store);
+        check(
+            'detailed oversize reports oversize',
+            !oversizeResult.ok && oversizeResult.reason === 'oversize',
+        );
+        check('detailed oversize left stored draft untouched', loadWorkshopDraft(store) === 'keeper');
+        check('boolean wrapper still false on oversize', saveWorkshopDraft('x'.repeat(MAX + 1), store) === false);
+
+        const unavailableResult = saveWorkshopDraftDetailed('x', null);
+        check(
+            'detailed missing storage reports unavailable',
+            !unavailableResult.ok && unavailableResult.reason === 'unavailable',
+        );
+
+        // Quota/blocked storage: reads still work, writes throw.
+        const quotaStore: WorkshopStorage = {
+            getItem: (key) => store.getItem(key),
+            setItem() {
+                throw new Error('quota');
+            },
+            removeItem: (key) => store.removeItem(key),
+        };
+        let errorThrew = false;
+        let errorResult: ReturnType<typeof saveWorkshopDraftDetailed> | null = null;
+        try {
+            errorResult = saveWorkshopDraftDetailed('replacement', quotaStore);
+        } catch {
+            errorThrew = true;
+        }
+        check('detailed throwing storage does not throw', !errorThrew);
+        check(
+            'detailed throwing storage reports error',
+            errorResult !== null && !errorResult.ok && errorResult.reason === 'error',
+        );
+        check('detailed error left stored draft untouched', loadWorkshopDraft(store) === 'keeper');
+        check('boolean wrapper still true on success', saveWorkshopDraft('keeper', store) === true);
     }
 
     // ---- save envelope shape ----------------------------------------------

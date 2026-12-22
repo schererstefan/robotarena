@@ -71,24 +71,46 @@ export function loadWorkshopDraft(injected?: WorkshopStorage | null): string | n
 }
 
 /**
+ * Detailed save outcome so the scene can name the failure and its remedy:
+ * 'oversize' is over the byte cap, 'unavailable' is missing storage, and
+ * 'error' is a write that threw (quota exceeded, privacy mode, ...).
+ */
+export type SaveWorkshopDraftResult =
+    | { ok: true }
+    | { ok: false; reason: 'oversize' | 'unavailable' | 'error' };
+
+/**
+ * Writes the draft envelope with a specific failure reason. Never
+ * overwrites an existing draft on failure. Never throws.
+ */
+export function saveWorkshopDraftDetailed(
+    source: string,
+    injected?: WorkshopStorage | null,
+): SaveWorkshopDraftResult {
+    try {
+        if (typeof source !== 'string') return { ok: false, reason: 'error' };
+        if (new TextEncoder().encode(source).byteLength > MAX_DRAFT_BYTES) {
+            return { ok: false, reason: 'oversize' };
+        }
+        const store = resolveStore(injected);
+        if (!store) return { ok: false, reason: 'unavailable' };
+        try {
+            store.setItem(STORAGE_KEY, JSON.stringify({ v: 1, source }));
+            return { ok: true };
+        } catch {
+            return { ok: false, reason: 'error' };
+        }
+    } catch {
+        return { ok: false, reason: 'error' };
+    }
+}
+
+/**
  * Writes the draft envelope; false when oversize/invalid/storage failure.
  * Never overwrites an existing draft when returning false. Never throws.
  */
 export function saveWorkshopDraft(source: string, injected?: WorkshopStorage | null): boolean {
-    try {
-        if (typeof source !== 'string') return false;
-        if (new TextEncoder().encode(source).byteLength > MAX_DRAFT_BYTES) return false;
-        const store = resolveStore(injected);
-        if (!store) return false;
-        try {
-            store.setItem(STORAGE_KEY, JSON.stringify({ v: 1, source }));
-            return true;
-        } catch {
-            return false;
-        }
-    } catch {
-        return false;
-    }
+    return saveWorkshopDraftDetailed(source, injected).ok;
 }
 
 /** Removes the stored draft; no-op when storage is missing/throws. Never throws. */
