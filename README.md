@@ -61,6 +61,7 @@ and is not part of main.
 | -------------------------- | ------------ |
 | `npm run dev`              | Start the dev server (port 8080) |
 | `npm run build`            | Production build into `dist/` |
+| `npm run check`            | Full local CI gate sequence in CI order (`tools/check.mjs`; audit CI-only) |
 | `npm run test:sim`         | Headless sim checks: determinism, intent clamping, error isolation, bot-vs-bot soak across 1v1/2v2/3v3 (`tools/soak.ts`; exits 1 on clean main due to 4 baselined failures — see CONTRIBUTING) |
 | `npm run test:sim:fast`    | Fast pinned subset of the soak (determinism, brain, pinned-codes; PR gate) |
 | `npm run eval:build`       | Bundle the eval harness (`tools/eval.ts`) |
@@ -76,7 +77,9 @@ and is not part of main.
 | `npm run check:registry`   | Parity guard: `ROBOTS` (`registry.ts`) and `ROBOT_SOURCES` (`sources.ts`) list the same robot ids wired to the same module files (`tools/check-registry-sources.mjs`) |
 | `npm run test:bt`          | Behavior-tree substrate tests: interpreter robustness, genome round-trips, champion pinning, determinism (`tools/test-bt.ts`) |
 | `npm run test:import`      | Importer tests: in-game robot import, safety pre-scan, and error paths (`tools/test-import.ts`) |
+| `npm run test:workshop`    | Workshop draft store tests (`tools/test-workshop-store.ts`) |
 | `npx tsc --noEmit`         | Typecheck (CI gate; `vite build` never typechecks) |
+| `npx tsc -p tsconfig.tools.json --noEmit` | Tools typecheck (CI gate) |
 
 ## Fairness model
 
