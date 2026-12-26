@@ -770,6 +770,7 @@ export const WORKSHOP_CHECKS = {
     noHost: {
         label: 'no DOM or code-escape APIs',
         dynamicImportToken: 'import(',
+        unicodeEscapeToken: '\\u',
     },
 } as const;
 
