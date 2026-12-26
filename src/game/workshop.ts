@@ -80,6 +80,15 @@ export interface WorkshopCheck {
  * interpolations stays visible (recursively, including nested templates).
  * Regex literals are hidden whole so a `//` inside one is not mistaken for
  * a comment start.
+ *
+ * Unicode escapes (`\uXXXX`, `\u{...}`) in code position are decoded in
+ * place, so an identifier spelled `f\u0065tch` is scanned as `fetch` —
+ * the JS engine reads both spellings as the same name. Escapes inside
+ * stripped strings/comments/regex/template text never reach the output.
+ * A malformed or out-of-range code-position escape stays verbatim (its
+ * `\u` remains in the output) and checkRobotSource fails closed on it:
+ * such source is a JS syntax error anyway, but the scan must not be the
+ * thing that lets it through.
  */
 function stripCode(source: string): string {
     let out = '';
@@ -171,6 +180,8 @@ function stripCode(source: string): string {
         (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c === '_' || c === '$';
     const isWordChar = (c: string): boolean => isWordStart(c) || (c >= '0' && c <= '9');
     const isDigit = (c: string): boolean => c >= '0' && c <= '9';
+    const isHexDigit = (c: string): boolean =>
+        (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
     const isSpace = (c: string): boolean =>
         c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f' || c === '\v';
 
@@ -218,6 +229,62 @@ function stripCode(source: string): string {
             j += 1;
         }
         return null;
+    }
+
+    // Parse a `\uXXXX` or `\u{...}` escape at `start` (source[start] is the
+    // backslash). Returns the decoded text plus the index just past the
+    // escape, or null when the escape is malformed or out of range — the
+    // caller then leaves it verbatim so the scan can fail closed on it.
+    // Never throws: fromCodePoint only sees values up to 0x10FFFF.
+    function unicodeEscapeAt(start: number): { text: string; end: number } | null {
+        if (source[start + 1] !== 'u') return null;
+        if (source[start + 2] === '{') {
+            let j = start + 3;
+            let hex = '';
+            while (j < n && isHexDigit(source[j] as string)) {
+                hex += source[j];
+                j += 1;
+            }
+            if (hex === '' || source[j] !== '}') return null;
+            const codePoint = Number.parseInt(hex, 16);
+            if (codePoint > 0x10ffff) return null;
+            return { text: String.fromCodePoint(codePoint), end: j + 1 };
+        }
+        let hex = '';
+        for (let k = 0; k < 4; k += 1) {
+            if (start + 2 + k >= n) return null;
+            const c = source[start + 2 + k] as string;
+            if (!isHexDigit(c)) return null;
+            hex += c;
+        }
+        return { text: String.fromCharCode(Number.parseInt(hex, 16)), end: start + 6 };
+    }
+
+    // Read one identifier at `i`, decoding unicode escapes in place so the
+    // emitted word is the name the engine sees. The caller guarantees `i`
+    // sits on a word-start char or on an escape that decodes to one. The
+    // word ends before the first char (raw or decoded) that cannot
+    // continue an identifier.
+    function readWord(): string {
+        let word = '';
+        while (i < n) {
+            const c = source[i] as string;
+            if (isWordChar(c)) {
+                word += c;
+                i += 1;
+                continue;
+            }
+            if (c === '\\') {
+                const esc = unicodeEscapeAt(i);
+                if (esc !== null && esc.text.length === 1 && isWordChar(esc.text)) {
+                    word += esc.text;
+                    i = esc.end;
+                    continue;
+                }
+            }
+            break;
+        }
+        return word;
     }
 
     while (i < n) {
@@ -299,11 +366,31 @@ function stripCode(source: string): string {
             continue;
         }
         if (isWordStart(ch)) {
-            const start = i;
-            i += 1;
-            while (i < n && isWordChar(source[i] as string)) i += 1;
-            emitWord(source.slice(start, i));
+            emitWord(readWord());
             continue;
+        }
+        if (ch === '\\') {
+            const esc = unicodeEscapeAt(i);
+            if (esc !== null && esc.text.length === 1 && isWordStart(esc.text)) {
+                emitWord(readWord());
+                continue;
+            }
+            if (esc !== null) {
+                // The decoded char cannot start an identifier (a digit,
+                // `.`, a non-ASCII letter, ...). Emit it as if it had
+                // been typed literally: in real JS such an escape in
+                // code position is a syntax error, and decoding keeps
+                // the scan conservative either way (a decoded `.` still
+                // joins `Math` and `random` into the banned dotted token).
+                out += esc.text;
+                lastWord = '';
+                lastSig = esc.text[esc.text.length - 1] as string;
+                i = esc.end;
+                continue;
+            }
+            // Malformed or out-of-range escape: fall through to the plain
+            // emit below, leaving the `\u` in the output for the
+            // fail-closed check in checkRobotSource.
         }
         if (isDigit(ch)) {
             const start = i;
@@ -610,11 +697,19 @@ export function checkRobotSource(source: string): WorkshopCheck[] {
     });
     const host = offenders(code, BANNED_HOST);
     const dynamicImport = /\bimport\s*\(/.test(code);
+    // stripCode decodes every well-formed code-position `\u` escape, so a
+    // `\u` still present in the stripped code is malformed or out of
+    // range: fail closed instead of guessing what it was meant to spell.
+    const badUnicodeEscape = code.includes('\\u');
     checks.push({
         id: 'no-host',
         label: WORKSHOP_CHECKS.noHost.label,
-        pass: host.length === 0 && !dynamicImport,
-        detail: commaList([...host, ...(dynamicImport ? [WORKSHOP_CHECKS.noHost.dynamicImportToken] : [])]),
+        pass: host.length === 0 && !dynamicImport && !badUnicodeEscape,
+        detail: commaList([
+            ...host,
+            ...(dynamicImport ? [WORKSHOP_CHECKS.noHost.dynamicImportToken] : []),
+            ...(badUnicodeEscape ? [WORKSHOP_CHECKS.noHost.unicodeEscapeToken] : []),
+        ]),
     });
 
     return checks;
