@@ -165,15 +165,13 @@ export function freezeChampion(root: string, req: FreezeRequest): FreezeResult {
     writeFileSync(registryPath, `${registry.join('\n')}`);
     files.push(registryPath);
 
-    // 3. Raw-source export map (append-only).
+    // 3. Raw-source export loaders (append-only: one lazy '?raw' entry per
+    // robot, inserted before the closing '};' — no static imports).
     const sourcesPath = join(root, 'src', 'robots', 'sources.ts');
     const sources = readFileSync(sourcesPath, 'utf8').split('\n');
-    const srcImports = sources.filter((l) => l.startsWith('import '));
-    const srcImportIdx = sources.lastIndexOf(srcImports[srcImports.length - 1] as string);
     const srcEndIdx = sources.lastIndexOf('};');
-    if (srcImportIdx < 0 || srcEndIdx < 0) throw new Error('codegen anchor not found: sources structure');
-    sources.splice(srcImportIdx + 1, 0, `import ${camel}Src from '../robots/${id}.ts?raw';`);
-    sources.splice(srcEndIdx + 1, 0, `    ${id.includes('-') ? `'${id}'` : id}: ${camel}Src,`);
+    if (srcEndIdx < 0) throw new Error('codegen anchor not found: sources structure');
+    sources.splice(srcEndIdx, 0, `    ${id.includes('-') ? `'${id}'` : id}: () => import('../robots/${id}.ts?raw').then((m) => m.default),`);
     writeFileSync(sourcesPath, sources.join('\n'));
     files.push(sourcesPath);
 

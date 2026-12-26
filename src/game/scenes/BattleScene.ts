@@ -10,7 +10,7 @@ import { angleDiff, clamp, wrapAngle } from '../../sim/math';
 import { loadoutCode, type SkillLoadout } from '../../sim/skills';
 import { decodeReplay, encodeReplay } from '../../sim/replay';
 import { getRobot } from '../../robots/registry';
-import { ROBOT_SOURCES } from '../../robots/sources';
+import { ROBOT_SOURCE_LOADERS } from '../../robots/sources';
 import { SD_RING_R, auraDirKey, bakedTextureCount, blockKey, chassisTeamKey, crateKey, dir8ForHeading, ensureArtTextures, ensureBlockTexture, impactBotKey, mapTurretKey, muzzleWeaponDirKey, padSpriteKey, repaintArenaFloor, rockKey, shotKey, towerDirKey, towerKey, treadsDirKey, uiIconKey, wreckDirKey } from '../art';
 import {
     playBattleStart,
@@ -1150,7 +1150,7 @@ export class BattleScene extends Scene {
     private onResultsRowSave = (): void => {
         if (!this.resultsShown || this.resultsRowSel === null) return;
         const id = this.resultsRowIds[this.resultsRowSel];
-        if (id !== undefined) this.exportRobot(id);
+        if (id !== undefined) void this.exportRobot(id);
     };
 
     /** Results keyboard: C copies the replay code (same path as clicking it). */
@@ -3262,7 +3262,9 @@ export class BattleScene extends Scene {
                 this.refreshResultsRowSel();
             });
             hit.on('pointerout', () => this.refreshResultsRowSel());
-            hit.on('pointerdown', () => this.exportRobot(s.id));
+            hit.on('pointerdown', () => {
+                void this.exportRobot(s.id);
+            });
         });
         const hintY = 274 + snaps.length * step;
         // Tail pad separates the last code subline from the MVP line; large
@@ -3546,10 +3548,13 @@ export class BattleScene extends Scene {
         return [copyLabel, icon, codeText];
     }
 
-    private exportRobot(id: number): void {
+    private async exportRobot(id: number): Promise<void> {
         const robotId = this.request.lineupIds[id] as string;
-        const source = ROBOT_SOURCES[robotId];
-        if (source === undefined) return;
+        const loader = ROBOT_SOURCE_LOADERS[robotId];
+        if (loader === undefined) return;
+        // Lazy chunk fetch; downloadText is scene-independent, so a scene
+        // change while awaiting is harmless — the download still fires.
+        const source = await loader();
         downloadText(tsFilename(robotId), source);
     }
 }
