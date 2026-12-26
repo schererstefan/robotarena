@@ -3,9 +3,9 @@
 // robot lists (plain node, no deps).
 // src/robots/registry.ts exports ROBOTS (order is append-only because replay
 // codes store registry indices) and src/robots/sources.ts exports
-// ROBOT_SOURCES (raw sources for the in-game export button). Nothing kept
-// them in sync: adding a robot to one and forgetting the other silently
-// broke export/replay for that robot.
+// ROBOT_SOURCE_LOADERS (lazy raw-source loaders for the in-game export
+// button). Nothing kept them in sync: adding a robot to one and forgetting
+// the other silently broke export/replay for that robot.
 //
 // sources.ts cannot be imported under plain node/esbuild because of the
 // Vite '?raw' imports, so this guard parses both files statically (like
@@ -131,53 +131,43 @@ registryEntries.forEach((entry) => {
 });
 
 // --- sources.ts ------------------------------------------------------------
-// Map each '?raw' import variable to its source file, then parse the
-// ROBOT_SOURCES object entries (key -> variable).
+// Parse the ROBOT_SOURCE_LOADERS object entries (key -> '?raw' specifier).
+// Format is one entry per line, e.g.:
+//     'hunter-hc1': () => import('../robots/hunter-hc1.ts?raw').then((m) => m.default),
+// Quoted ('hunter-hc1') or unquoted (hunter) keys; single/double quotes.
 const sourcesText = readFileSync(SOURCES_TS, 'utf8');
 const sourcesLines = sourcesText.split('\n');
 
-const varToFile = new Map(); // var name -> absolute .ts path
-sourcesLines.forEach((lineText, i) => {
-    const m = lineText.match(/import\s+([A-Za-z_$][\w$]*)\s+from\s*['"]([^'"]+)['"]/);
-    if (!m) return;
-    const spec = m[2];
-    if (!spec.includes('?raw')) return;
+const sourcesExportIdx = sourcesLines.findIndex((l) => /export const ROBOT_SOURCE_LOADERS\b/.test(l));
+if (sourcesExportIdx < 0) fail(SOURCES_TS, 1, 'could not find the `export const ROBOT_SOURCE_LOADERS` object');
+let sourcesEndIdx =
+    sourcesExportIdx < 0 ? 0 : sourcesLines.findIndex((l, i) => i > sourcesExportIdx && l.trim() === '};');
+if (sourcesEndIdx < 0) sourcesEndIdx = sourcesLines.length;
+
+const sourcesMap = new Map(); // key -> { file, line, spec }
+const loaderEntryRe = /(?:(['"])([^'"]+)\1|([A-Za-z_$][\w$]*))\s*:\s*\(\)\s*=>\s*import\(\s*(['"])([^'"]+)\4\s*\)/;
+for (let i = sourcesExportIdx + 1; i < sourcesEndIdx; i += 1) {
+    const m = (sourcesLines[i] ?? '').match(loaderEntryRe);
+    if (!m) continue;
+    const key = m[2] ?? m[3];
+    const spec = m[5] ?? '';
+    const line = i + 1;
+    if (!spec.includes('?raw')) {
+        fail(SOURCES_TS, line, `ROBOT_SOURCE_LOADERS key '${key}' import '${spec}' is missing '?raw'`);
+        continue;
+    }
     const file = resolveModuleFile(SOURCES_TS, spec);
-    varToFile.set(m[1], file);
     if (!existsSync(file)) {
-        fail(SOURCES_TS, i + 1, `'?raw' import '${m[1]}' resolves to missing file ${relative(ROOT, file)}`);
+        fail(SOURCES_TS, line, `ROBOT_SOURCE_LOADERS key '${key}' import '${spec}' resolves to missing file ${relative(ROOT, file)}`);
+        continue;
     }
-});
-if (varToFile.size === 0) fail(SOURCES_TS, 1, "could not parse any '?raw' imports in sources.ts");
-
-// Anchor to the ROBOT_SOURCES object block.
-const sourcesBlockMatch = sourcesText.match(/export const ROBOT_SOURCES[^=]*=\s*\{([\s\S]*?)\}\s*;/);
-if (!sourcesBlockMatch) fail(SOURCES_TS, 1, 'could not find the `export const ROBOT_SOURCES` object block');
-
-const sourcesMap = new Map(); // key -> { file, line, varName }
-if (sourcesBlockMatch) {
-    const blockStart = sourcesBlockMatch.index + sourcesBlockMatch[0].indexOf('{') + 1;
-    const block = sourcesBlockMatch[1];
-    // Quoted ('hunter-hc1') or unquoted (hunter) keys; single/double quotes;
-    // trailing commas tolerated (each entry ends with an optional comma).
-    const entryRe = /(?:(['"])([^'"]+)\1|([A-Za-z_$][\w$]*))\s*:\s*([A-Za-z_$][\w$]*)\s*,?/g;
-    for (const m of block.matchAll(entryRe)) {
-        const key = m[2] ?? m[3];
-        const varName = m[4];
-        const line = lineAt(sourcesText, blockStart + m.index);
-        if (sourcesMap.has(key)) {
-            fail(SOURCES_TS, line, `duplicate ROBOT_SOURCES key '${key}' (first defined earlier)`);
-            continue;
-        }
-        const file = varToFile.get(varName);
-        if (!file) {
-            fail(SOURCES_TS, line, `ROBOT_SOURCES key '${key}' references unknown import variable '${varName}'`);
-            continue;
-        }
-        sourcesMap.set(key, { file, line, varName });
+    if (sourcesMap.has(key)) {
+        fail(SOURCES_TS, line, `duplicate ROBOT_SOURCE_LOADERS key '${key}' (first defined earlier)`);
+        continue;
     }
+    sourcesMap.set(key, { file, line, spec });
 }
-if (sourcesMap.size === 0 && sourcesBlockMatch) fail(SOURCES_TS, 1, 'could not parse any entries in the ROBOT_SOURCES object');
+if (sourcesMap.size === 0 && sourcesExportIdx >= 0) fail(SOURCES_TS, 1, 'could not parse any entries in the ROBOT_SOURCE_LOADERS object');
 
 // --- assertions -------------------------------------------------------------
 // Per-id file/meta agreement for ids present in both lists.
@@ -188,7 +178,7 @@ for (const [id, reg] of registryMap) {
         fail(
             SOURCES_TS,
             src.line,
-            `id '${id}': file mismatch — registry uses ${relative(ROOT, reg.file)} but sources '${id}' points at ${relative(ROOT, src.file)} via '${src.varName}'`,
+            `id '${id}': file mismatch — registry uses ${relative(ROOT, reg.file)} but sources '${id}' points at ${relative(ROOT, src.file)} via import '${src.spec}'`,
         );
     }
     const meta = readMetaId(src.file);
@@ -206,23 +196,23 @@ for (const [id, reg] of registryMap) {
 // Set equality: every registry id has a sources key and vice versa.
 for (const [id, reg] of registryMap) {
     if (!sourcesMap.has(id)) {
-        fail(REGISTRY_TS, reg.line, `id '${id}': in ROBOTS but missing from ROBOT_SOURCES (no export entry for '${id}')`);
+        fail(REGISTRY_TS, reg.line, `id '${id}': in ROBOTS but missing from ROBOT_SOURCE_LOADERS (no export entry for '${id}')`);
     }
 }
 for (const [key, src] of sourcesMap) {
     if (!registryMap.has(key)) {
-        fail(SOURCES_TS, src.line, `id '${key}': in ROBOT_SOURCES but missing from ROBOTS (no registry entry for '${key}')`);
+        fail(SOURCES_TS, src.line, `id '${key}': in ROBOT_SOURCE_LOADERS but missing from ROBOTS (no registry entry for '${key}')`);
     }
 }
 
 // Count sanity (implied by set equality, but printed and enforced).
 if (registryMap.size === 0) fail(REGISTRY_TS, 1, 'registry list is empty (expected a non-empty ROBOTS list)');
-if (sourcesMap.size === 0) fail(SOURCES_TS, 1, 'sources list is empty (expected a non-empty ROBOT_SOURCES list)');
+if (sourcesMap.size === 0) fail(SOURCES_TS, 1, 'sources list is empty (expected a non-empty ROBOT_SOURCE_LOADERS list)');
 if (registryMap.size !== sourcesMap.size && registryMap.size > 0 && sourcesMap.size > 0) {
     fail(
         REGISTRY_TS,
         1,
-        `count mismatch: ROBOTS has ${registryMap.size} entries but ROBOT_SOURCES has ${sourcesMap.size} entries`,
+        `count mismatch: ROBOTS has ${registryMap.size} entries but ROBOT_SOURCE_LOADERS has ${sourcesMap.size} entries`,
     );
 }
 
