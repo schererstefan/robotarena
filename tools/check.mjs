@@ -141,6 +141,17 @@ function runVerifyManifests() {
         return 1;
     }
     console.log(`FEATURED CODES check passed: ${actualCodes} featured codes (pinned ${pinnedCodes})`);
+
+    // Coverage guard: a vanished/broken board must go red even when the
+    // MISMATCH set matches. verify-manifest.ts prints
+    // "board schema ok, N/M showcase codes re-sim"; presence is required,
+    // counts are intentionally not pinned.
+    const boardMatch = output.match(/board schema ok, \d+\/\d+ showcase codes re-sim/);
+    if (!boardMatch) {
+        console.error(`BOARD check failed: missing board schema-ok line in verify:manifests output (expected 'board schema ok, N/M showcase codes re-sim', actual: <none>)`);
+        return 1;
+    }
+    console.log(`BOARD check passed: board schema-ok line present (${boardMatch[0]})`);
     return 0;
 }
 

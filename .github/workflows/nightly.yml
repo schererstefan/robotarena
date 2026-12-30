@@ -157,6 +157,15 @@ jobs:
             exit 1
           fi
           echo "FEATURED CODES check passed: $actual_codes featured codes (pinned $pinned_codes)"
+          # Coverage guard: a vanished/broken board must go red even when
+          # the MISMATCH set matches. verify-manifest.ts prints
+          # "board schema ok, N/M showcase codes re-sim"; presence is
+          # required, counts are intentionally not pinned.
+          if ! grep -E 'board schema ok, [0-9]+/[0-9]+ showcase codes re-sim' nightly-manifests.log > /dev/null; then
+            echo "BOARD check failed: missing board schema-ok line in nightly-manifests.log (expected 'board schema ok, N/M showcase codes re-sim', actual: <none>)"
+            exit 1
+          fi
+          echo "BOARD check passed: board schema-ok line present"
 
       - name: Upload manifests log
         if: always()

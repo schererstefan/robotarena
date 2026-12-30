@@ -16,12 +16,12 @@ function fail(message: string): void {
 
 function verifyBoard(path: string): boolean {
     if (!existsSync(path)) {
-        console.log(`${path}: missing`);
+        fail(`${path}: missing`);
         return false;
     }
     const board = parseOnlineBoard(JSON.parse(readFileSync(path, 'utf8')) as unknown);
     if (!board) {
-        console.log(`${path}: schema invalid`);
+        fail(`${path}: schema invalid`);
         return false;
     }
     let checked = 0;
@@ -41,12 +41,12 @@ function verifyBoard(path: string): boolean {
 
 function verifyShowcase(path: string): boolean {
     if (!existsSync(path)) {
-        console.log(`${path}: missing`);
+        fail(`${path}: missing`);
         return false;
     }
     const manifest = parseShowcaseManifest(JSON.parse(readFileSync(path, 'utf8')) as unknown);
     if (!manifest) {
-        console.log(`${path}: schema invalid`);
+        fail(`${path}: schema invalid`);
         return false;
     }
     let checked = 0;
