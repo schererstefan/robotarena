@@ -571,6 +571,12 @@ const BANNED_HOST = [
     'history',
     'queueMicrotask',
     'postMessage',
+    'Reflect',
+    'Proxy',
+    'prototype',
+    '__proto__',
+    'Promise',
+    'WebAssembly',
 ];
 
 function offenders(code: string, names: string[]): string[] {
@@ -681,7 +687,18 @@ export function checkRobotSource(source: string): WorkshopCheck[] {
         detail: blockedImportDetail(badImports),
     });
 
-    const time = offenders(code, BANNED_TIME);
+    // Computed (bracket) access on the time/random globals: stripCode
+    // removes string literals, so `Math['random']()` never contains the
+    // dotted token `Math.random`. Ban every bracket access on these three
+    // objects regardless of the key (literal, concatenated, or variable),
+    // while dotted uses (`Math.max`, `Math.PI`) keep passing. The
+    // `(?:\?\.)?` arm prefers the optional-chaining form `Math?.[...]`; a
+    // ternary `Math ? ...` cannot match because `?.` needs an adjacent `.`.
+    const computedTime: string[] = [];
+    for (const name of ['Math', 'Date', 'performance']) {
+        if (new RegExp(`\\b${name}\\s*(?:\\?\\.)?\\s*\\[`).test(code)) computedTime.push(`${name}[...]`);
+    }
+    const time = [...offenders(code, BANNED_TIME), ...computedTime];
     checks.push({
         id: 'no-nondeterminism',
         label: WORKSHOP_CHECKS.noNondeterminism.label,
@@ -701,14 +718,25 @@ export function checkRobotSource(source: string): WorkshopCheck[] {
     // `\u` still present in the stripped code is malformed or out of
     // range: fail closed instead of guessing what it was meant to spell.
     const badUnicodeEscape = code.includes('\\u');
+    // String-concat computed keys, e.g. `x['con'+'structor']`: stripCode
+    // removes string literals, so the key leaves a lone `+` with no string
+    // on one side — `[+]`, `[+key]`, or `[key+]` in stripped code. Flag a
+    // single `+` adjacent to a bracket inside `[...]`. The `(?!\+)` and
+    // `(?<!\+)` lookarounds keep `arr[i++]`/`arr[++i]` (post/pre-increment,
+    // written without strings) passing. Legitimate `arr[i+1]` keeps its
+    // number visible so it never matches, and a single-string key `p['k']`
+    // strips to `p[]`. Conservative false positive: a string-less
+    // unary-plus index like `x[+i]` matches (no bundled robot uses one).
+    const computedConcatKey = /\[\s*\+(?!\+)/.test(code) || /(?<!\+)\+\s*\]/.test(code);
     checks.push({
         id: 'no-host',
         label: WORKSHOP_CHECKS.noHost.label,
-        pass: host.length === 0 && !dynamicImport && !badUnicodeEscape,
+        pass: host.length === 0 && !dynamicImport && !badUnicodeEscape && !computedConcatKey,
         detail: commaList([
             ...host,
             ...(dynamicImport ? [WORKSHOP_CHECKS.noHost.dynamicImportToken] : []),
             ...(badUnicodeEscape ? [WORKSHOP_CHECKS.noHost.unicodeEscapeToken] : []),
+            ...(computedConcatKey ? [WORKSHOP_CHECKS.noHost.computedKeyToken] : []),
         ]),
     });
 

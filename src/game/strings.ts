@@ -771,6 +771,7 @@ export const WORKSHOP_CHECKS = {
         label: 'no DOM or code-escape APIs',
         dynamicImportToken: 'import(',
         unicodeEscapeToken: '\\u',
+        computedKeyToken: 'computed key concat',
     },
 } as const;
 
