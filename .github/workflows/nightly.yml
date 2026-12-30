@@ -101,7 +101,7 @@ jobs:
 
       - name: Upload soak log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nightly-soak-log
           path: nightly-soak.log
@@ -160,7 +160,7 @@ jobs:
 
       - name: Upload manifests log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nightly-manifests-log
           path: nightly-manifests.log
